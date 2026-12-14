@@ -1,0 +1,8 @@
+*.xcodeproj
+build/
+DerivedData/
+Kit/.build/
+Kit/.swiftpm/
+*.tipa
+shots/
+.DS_Store

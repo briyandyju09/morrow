@@ -1,0 +1,84 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    name: MorrowKit tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd Kit && swift test
+
+  tipa:
+    name: Morrow.tipa for TrollStore
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 16 (still deploys to iOS 15)
+        run: |
+          x=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          sudo xcode-select -s "$x"
+          xcodebuild -version
+      - name: Tools
+        run: brew install xcodegen ldid xcbeautify
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (unsigned, device)
+        run: |
+          set -o pipefail
+          xcodebuild -project Morrow.xcodeproj -scheme Morrow -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | xcbeautify --quieter \
+            || { grep -E "error:" build.log | sort -u | head -80; exit 1; }
+      - name: Fake-sign with entitlements and package
+        run: scripts/package.sh build/Build/Products/Release-iphoneos/Morrow.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Morrow.tipa
+          path: Morrow.tipa
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="1.0.${{ github.run_number }}"
+          gh release create "v$v" Morrow.tipa --title "Morrow $v" \
+            --notes "Install: open this page in Safari on the iPhone, download Morrow.tipa, Share › Open in TrollStore. Commit ${GITHUB_SHA::7}."
+
+  screenshots:
+    name: Simulator screenshots (demo mode)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 16 (still deploys to iOS 15)
+        run: |
+          x=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          sudo xcode-select -s "$x"
+      - run: brew install xcodegen xcbeautify
+      - run: xcodegen generate
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project Morrow.xcodeproj -scheme Morrow -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | xcbeautify --quieter \
+            || { grep -E "error:" build.log | sort -u | head -80; exit 1; }
+      - name: Shoot every screen
+        run: scripts/screenshots.sh build/Build/Products/Debug-iphonesimulator/Morrow.app shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
