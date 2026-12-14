@@ -352,6 +352,7 @@ final class AppModel: ObservableObject {
     }
 
     func refreshStalePodcasts() async {
+        guard !demo else { return }
         for p in podcasts where (p.lastChecked ?? .distantPast) < Date().addingTimeInterval(-6 * 3600) {
             await refresh(p)
         }

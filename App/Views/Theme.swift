@@ -82,3 +82,11 @@ enum Haptic {
     static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func press() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
 }
+
+extension View {
+    /// Anton's line box is 1.5 em tall but its capitals are 0.86 em. This trims the box to the
+    /// capitals so stacked display lines sit tight (ascent 1.18 em, descent 0.33 em).
+    func capsOnly(_ size: CGFloat) -> some View {
+        padding(.top, -size * 0.31).padding(.bottom, -size * 0.32)
+    }
+}

@@ -70,26 +70,14 @@ struct ShowCell: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
-                ShowTile(show: show, badge: badge, nameSize: 26, letterSize: 150)
-                    .aspectRatio(1, contentMode: .fit)
-                Button { Haptic.press(); model.play(show: show) } label: {
-                    ZStack {
-                        Circle().fill(Color(hex: show.inkHex)).frame(width: 36, height: 36)
-                        if model.isMaking(show.id) {
-                            ProgressView().progressViewStyle(CircularProgressViewStyle(tint: Color(hex: show.colorHex))).scaleEffect(0.7)
-                        } else {
-                            Image(systemName: "play.fill").font(.system(size: 13)).foregroundColor(Color(hex: show.colorHex)).offset(x: 1)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .padding(10)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(show.name.capitalized).font(.ui(15)).foregroundColor(Palette.ink).lineLimit(1)
-                Text("\(show.topic) · \(show.minutes) min").font(.ui(13, .regular)).foregroundColor(Palette.grey).lineLimit(1)
+        VStack(alignment: .leading, spacing: 7) {
+            Color.clear
+                .aspectRatio(1.19, contentMode: .fit)
+                .overlay(ShowTile(show: show, badge: badge, nameSize: 30, letterSize: 120))
+            HStack(spacing: 6) {
+                Text(show.topic).font(.ui(13)).foregroundColor(Palette.ink).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(show.minutes) min").font(.ui(13, .regular)).foregroundColor(Palette.grey)
             }
         }
         .contentShape(Rectangle())
@@ -102,22 +90,22 @@ struct SuggestionBanner: View {
     var dismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("FROM YOUR WEEK").label(Palette.yellow, size: 11)
                 Spacer()
-                Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundColor(Palette.nightDim) }
+                Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundColor(Palette.nightDim) }
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Text("\(interest.term.prefix(1).uppercased() + interest.term.dropFirst()) came up \(times) this week. Make it a show?")
-                    .font(.ui(17)).foregroundColor(Palette.paper)
+                    .font(.ui(14, .medium)).foregroundColor(Palette.paper)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Pill(title: "Make it", fill: Palette.yellow, action: make)
             }
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.ink))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.ink))
     }
 
     var times: String {

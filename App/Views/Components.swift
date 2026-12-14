@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MorrowKit
 
 /// A hash that stays the same between launches (Swift's own hashValue doesn't).
@@ -48,28 +49,68 @@ struct ShowTile: View {
 
     var body: some View {
         let ink = Color(hex: show.inkHex)
-        ZStack(alignment: .topLeading) {
-            Color(hex: show.colorHex)
-            Text(show.letter)
-                .font(.display(letterSize))
-                .foregroundColor(ink.opacity(0.13))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .offset(x: letterSize * 0.12, y: letterSize * 0.2)
-            VStack(alignment: .leading, spacing: 0) {
-                if let badge {
-                    Text(badge).label(ink, size: 11)
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Color(hex: show.colorHex)
+                Text(show.letter)
+                    .font(.display(letterSize))
+                    .foregroundColor(ink.opacity(0.13))
+                    .fixedSize()
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomTrailing)
+                    .offset(x: letterSize * 0.08, y: letterSize * 0.22)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let badge {
+                        Text(badge).label(ink, size: 11)
+                    }
+                    Spacer(minLength: 4)
+                    if nameSize >= 1 {
+                        DisplayText(text: show.name.uppercased(), size: nameSize,
+                                    width: max(20, geo.size.width - 24), color: ink)
+                    }
                 }
-                Spacer(minLength: 4)
-                Text(show.name)
-                    .font(.display(nameSize))
-                    .foregroundColor(ink)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .lineSpacing(-nameSize * 0.18)
+                .padding(12)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
-            .padding(12)
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// Anton set tight. SwiftUI won't take negative line spacing, so lines are wrapped here
+/// and each is trimmed to its capitals, letting them stack as close as the designs.
+struct DisplayText: View {
+    var text: String
+    var size: CGFloat
+    var width: CGFloat
+    var maxLines = 2
+    var color = Palette.ink
+
+    var body: some View {
+        let (lines, s) = Self.wrap(text, size: size, width: width, maxLines: maxLines)
+        VStack(alignment: .leading, spacing: s * 0.1) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line).font(.display(s)).foregroundColor(color).fixedSize().capsOnly(s)
+            }
+        }
+    }
+
+    /// Greedy word wrap at `size`, stepping the size down until it fits in `maxLines`.
+    static func wrap(_ text: String, size: CGFloat, width: CGFloat, maxLines: Int) -> ([String], CGFloat) {
+        let words = text.split(separator: " ").map(String.init)
+        var s = size
+        while true {
+            let font = UIFont(name: "Anton-Regular", size: s) ?? .boldSystemFont(ofSize: s)
+            func w(_ t: String) -> CGFloat { (t as NSString).size(withAttributes: [.font: font]).width }
+            var lines: [String] = []
+            var cur = ""
+            for word in words {
+                let next = cur.isEmpty ? word : cur + " " + word
+                if cur.isEmpty || w(next) <= width { cur = next } else { lines.append(cur); cur = word }
+            }
+            if !cur.isEmpty { lines.append(cur) }
+            if s <= 10 || (lines.count <= maxLines && lines.allSatisfy { w($0) <= width }) { return (lines, s) }
+            s -= 1
+        }
     }
 }
 
@@ -80,9 +121,9 @@ struct DateArt: View {
 
     var body: some View {
         let (a, b) = Self.lines(episode?.day ?? Day.string())
-        VStack(alignment: .leading, spacing: -size * 0.12) {
-            Text(a).font(.display(size))
-            Text(b).font(.display(size)).lineLimit(1).minimumScaleFactor(0.5)
+        VStack(alignment: .leading, spacing: size * 0.1) {
+            Text(a).font(.display(size)).fixedSize().capsOnly(size)
+            Text(b).font(.display(size)).fixedSize().capsOnly(size)
         }
         .foregroundColor(Palette.ink)
     }
@@ -106,7 +147,7 @@ struct ChapterRow: View {
     var active: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
+        HStack(alignment: .center, spacing: 0) {
             Text(String(format: "%02d", index + 1))
                 .font(.ui(15)).foregroundColor(Palette.chapterColor(index))
                 .frame(width: 34, alignment: .leading)
@@ -134,7 +175,7 @@ struct ChapterRow: View {
             Text("~\(clock(chapter.minutes * 60))").font(.ui(14, .regular)).foregroundColor(Palette.faint)
         default:
             HStack(spacing: 6) {
-                ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
+                EqualizerBars(color: Palette.faint).frame(width: 10, height: 9)
                 Text(chapter.stage == .writing ? "writing" : "recording").font(.ui(13, .regular)).foregroundColor(Palette.faint)
             }
         }

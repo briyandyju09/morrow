@@ -18,6 +18,7 @@ struct MorrowApp: App {
         }
         if let i = a.firstIndex(of: "-tab"), i + 1 < a.count, let t = AppModel.Tab(rawValue: a[i + 1]) { m.tab = t }
         if demo && a.contains("-player"), let e = m.today {
+            m.player.rate = 1.2
             m.player.load(e, autoplay: true, at: 192)
             m.showPlayer = true
         }

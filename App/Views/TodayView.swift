@@ -94,7 +94,7 @@ struct TodayCard: View {
                 Spacer()
                 Text(episode?.minutesLabel ?? "…").label(Palette.ink)
             }
-            DateArt(episode: episode, size: 76).padding(.top, 14)
+            DateArt(episode: episode, size: 84).padding(.top, 18)
             Spacer(minLength: 12)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -104,6 +104,7 @@ struct TodayCard: View {
                         .opacity(status == nil ? 1 : 0.35)
                     Text(status ?? "With \(model.settings.hosts.map(\.name).joined(separator: " & "))")
                         .font(.ui(13)).foregroundColor(Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer()
                 Button { Haptic.press(); playingThis ? player.toggle() : model.playToday() } label: {
@@ -137,7 +138,7 @@ struct TodayCard: View {
         let e = model.makingEpisode(Show.dailyID)
         guard let e, !e.chapters.isEmpty else { return "Reading your inboxes and the news…" }
         if let c = e.chapters.first(where: { $0.stage == .recording }) {
-            return e.chunks.isEmpty ? "Recording \(c.title.lowercased())…" : "Recording \(c.title.lowercased())… press play"
+            return e.chunks.isEmpty ? "Recording \(c.title)…" : "Ready to play · recording \(c.title)"
         }
         if e.chunks.isEmpty { return "Writing the script…" }
         return "Finishing up…"

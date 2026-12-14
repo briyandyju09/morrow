@@ -17,8 +17,23 @@ public struct ServiceError: Error, LocalizedError, Equatable {
         case 401, 403: return "\(service) didn't accept the key. Check it in You › Keys."
         case 429: return "\(service) is rate-limiting us. Try again in a minute."
         case 0: return "\(service): \(message)"
-        default: return "\(service) said \(status): \(message.prefix(160))"
+        case 404: return "\(service) couldn't find that (404)."
+        default:
+            let d = detail
+            return d.isEmpty ? "\(service) said \(status)." : "\(service) said \(status): \(d)"
         }
+    }
+
+    /// A short, readable reason: the API's own error message if it sent JSON, never an HTML page.
+    public var detail: String {
+        let t = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("<") { return "" }
+        if let data = t.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let e = j["error"] as? [String: Any], let m = e["message"] as? String { return String(m.prefix(140)) }
+            if let m = (j["error"] as? String) ?? (j["message"] as? String) ?? (j["detail"] as? String) { return String(m.prefix(140)) }
+        }
+        let line = t.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        return line.count > 140 ? String(line.prefix(140)) + "…" : line
     }
 }
 

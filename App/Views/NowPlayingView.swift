@@ -190,7 +190,7 @@ struct Avatar: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: member.colorHex).opacity(0.75))
                         .frame(width: 46, height: 46)
                 }
-                Text(String(member.name.prefix(1))).font(.ui(18)).foregroundColor(Palette.paper.opacity(speaking ? 1 : 0.6))
+                Text(String(member.name.prefix(1))).font(.display(22)).foregroundColor(Palette.paper.opacity(speaking ? 1 : 0.6))
             }
             .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 4) {
@@ -214,7 +214,7 @@ struct MiniAvatar: View {
             } else {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(hex: member.colorHex).opacity(0.75))
             }
-            Text(String(member.name.prefix(1))).font(.ui(12)).foregroundColor(Palette.paper)
+            Text(String(member.name.prefix(1))).font(.display(14)).foregroundColor(Palette.paper)
         }
         .frame(width: 26, height: 26)
     }

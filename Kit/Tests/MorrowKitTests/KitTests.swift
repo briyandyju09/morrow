@@ -154,4 +154,11 @@ final class InterestsTests: XCTestCase {
         let pinned = Interests.syncPinned(list, terms: ["motion design"])
         XCTAssertEqual(Interests.top(pinned).first, "motion design")
     }
+
+    func testServiceErrorsStayReadable() {
+        XCTAssertEqual(ServiceError("Podcast feed", 404, "<!doctype html><html>").errorDescription, "Podcast feed couldn't find that (404).")
+        XCTAssertEqual(ServiceError("Feed", 500, "<html><body>oops</body></html>").errorDescription, "Feed said 500.")
+        XCTAssertEqual(ServiceError("Hack Club AI", 400, #"{"error":{"message":"bad model"}}"#).errorDescription, "Hack Club AI said 400: bad model")
+        XCTAssertEqual(ServiceError("Exa", 500, "line one\nline two").errorDescription, "Exa said 500: line one")
+    }
 }
