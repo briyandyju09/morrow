@@ -60,7 +60,8 @@ jobs:
 
   screenshots:
     name: Simulator screenshots (demo mode)
-    runs-on: macos-15
+    # Intel: Apple-silicon runners often go unclaimed for capacity; screenshots don't need speed.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Xcode 16 (still deploys to iOS 15)
