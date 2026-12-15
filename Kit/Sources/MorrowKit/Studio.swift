@@ -266,7 +266,9 @@ public final class Studio {
                 let out = try await self.ai.json(system: p.system, user: p.user, model: model, purpose: purpose,
                                                  maxTokens: max(600, Script.chars(minutes: ch.minutes) / 2 + 400),
                                                  temperature: 0.9, what: "\(showName) ch\(i + 1)")
-                return Script.normalize(out.arr("lines"), cast: ep.cast, firstID: i * 1000)
+                let lines = Script.normalize(Script.rawLines(out), cast: ep.cast, firstID: i * 1000)
+                if lines.isEmpty { throw ServiceError("Hack Club AI", 0, "\(model) wrote no lines: \(Script.preview(out))") }
+                return lines
             }
         }
         var recordedAny = false
@@ -278,7 +280,7 @@ public final class Studio {
                 continue
             }
             guard !lines.isEmpty else {
-                b.update { $0.chapters[i].stage = .failed; $0.chapters[i].error = "empty script" }
+                b.update { $0.chapters[i].stage = .failed; $0.chapters[i].error = "the script came back with no lines" }
                 continue
             }
             b.update { $0.chapters[i].lines = lines; $0.chapters[i].stage = .recording; $0.stage = .recording }
@@ -299,11 +301,9 @@ public final class Studio {
     func record(chapter i: Int, lines: [Line], into b: Builder) async throws {
         let groups = Script.chunks(lines)
         for (k, group) in groups.enumerated() {
-            let prev = k > 0 ? groups[k - 1].last?.text : nil
-            let next = k + 1 < groups.count ? groups[k + 1].first?.text : nil
             let cast = b.episode.cast
             let inputs = group.map { l in (text: l.text, voiceID: cast.first { $0.key == l.speaker }?.voiceID ?? cast[0].voiceID) }
-            let take = try await voice.dialogue(inputs, previousText: prev, nextText: next)
+            let take = try await voice.dialogue(inputs)
             let rel = "\(b.episode.id)/\(i)-\(k).mp3"
             let url = store.audioURL(rel)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -340,10 +340,10 @@ public final class Studio {
         let out = try await ai.json(system: p.system, user: p.user,
                                     model: budget.frugal(.cutin) ? s.cheapModel : s.strongModel, purpose: .cutin,
                                     maxTokens: 500, temperature: 0.8, what: "cut-in")
-        var lines = Script.normalize(out.arr("lines"), cast: episode.cast, firstID: 900_000)
-        guard !lines.isEmpty else { throw ServiceError("Hack Club AI", 0, "the hosts had nothing to say") }
+        var lines = Script.normalize(Script.rawLines(out), cast: episode.cast, firstID: 900_000)
+        guard !lines.isEmpty else { throw ServiceError("Hack Club AI", 0, "the hosts had nothing to say: \(Script.preview(out))") }
         let inputs = lines.map { l in (text: l.text, voiceID: episode.cast(for: l.speaker)?.voiceID ?? episode.cast[0].voiceID) }
-        let take = try await voice.dialogue(inputs, previousText: current?.text)
+        let take = try await voice.dialogue(inputs)
         let url = store.audioURL("cutins/\(UUID().uuidString).mp3")
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try take.audio.write(to: url, options: .atomic)

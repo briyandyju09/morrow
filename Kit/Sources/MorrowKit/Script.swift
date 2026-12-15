@@ -14,6 +14,64 @@ public enum Script {
         "playfully", "serious", "thoughtful", "surprised", "happy", "annoyed", "shouting", "singing", "wheezing",
     ]
 
+    /// The dialogue in a model's reply, whatever shape it chose: {"lines": [{"speaker", "text"}]}, other key names
+    /// ("script", "dialogue", "who", "line", "content"), {"juno": "…"} pairs, or plain "Juno: …" strings.
+    public static func rawLines(_ reply: JSON) -> [JSON] {
+        for key in ["lines", "script", "dialogue", "dialog", "turns", "conversation", "transcript"] {
+            if let v = reply[key] {
+                let l = entries(v, allowText: true)
+                if !l.isEmpty { return l }
+            }
+        }
+        for key in reply.keys.sorted() {
+            let l = entries(reply[key]!, allowText: false)
+            if !l.isEmpty { return l }
+        }
+        for key in reply.keys.sorted() {
+            if let o = reply[key] as? JSON {
+                let l = rawLines(o)
+                if !l.isEmpty { return l }
+            }
+        }
+        return []
+    }
+
+    static let speakerKeys = ["speaker", "who", "name", "host", "character", "role", "voice"]
+    static let textKeys = ["text", "line", "content", "dialogue", "says", "utterance", "message"]
+
+    static func entries(_ v: Any, allowText: Bool) -> [JSON] {
+        if allowText, let s = v as? String {
+            return s.split(whereSeparator: \.isNewline).compactMap { entry(String($0)) }
+        }
+        guard let a = v as? [Any] else { return [] }
+        return a.flatMap { item -> [JSON] in
+            if let s = item as? String { return entry(s).map { [$0] } ?? [] }
+            guard let o = item as? JSON else { return [] }
+            if let text = textKeys.lazy.compactMap({ o.str($0) }).first {
+                return [["speaker": speakerKeys.lazy.compactMap { o.str($0) }.first ?? "", "text": text]]
+            }
+            if o.count == 1, let (k, val) = o.first, let t = val as? String { return [["speaker": k, "text": t]] }
+            return []
+        }
+    }
+
+    /// "Juno: hello", "**Juno:** hello", or just "hello" (the speaker is then guessed).
+    static func entry(_ s: String) -> JSON? {
+        let t = s.replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return nil }
+        guard let colon = t.firstIndex(of: ":") else { return ["speaker": "", "text": t] }
+        let who = t[..<colon].trimmingCharacters(in: .whitespaces)
+        guard !who.isEmpty, who.count <= 24, who.split(separator: " ").count <= 2 else { return ["speaker": "", "text": t] }
+        return ["speaker": who, "text": t[t.index(after: colon)...].trimmingCharacters(in: .whitespaces)]
+    }
+
+    /// The start of a reply, for error messages, so a bad reply can be seen instead of guessed at.
+    public static func preview(_ reply: JSON) -> String {
+        guard let d = try? JSONSerialization.data(withJSONObject: reply, options: [.sortedKeys]) else { return "?" }
+        let s = String(decoding: d, as: UTF8.self)
+        return s.count > 120 ? String(s.prefix(120)) + "…" : s
+    }
+
     /// Map each raw line to a cast key, clean it, split anything too long, and number the result.
     public static func normalize(_ raw: [JSON], cast: [CastMember], firstID: Int = 0) -> [Line] {
         var out: [Line] = []
@@ -102,6 +160,15 @@ public enum Script {
 }
 
 extension String {
+    /// The first capture group of every match of `pattern`.
+    func matches(_ pattern: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let ns = self as NSString
+        return re.matches(in: self, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            m.numberOfRanges > 1 && m.range(at: 1).location != NSNotFound ? ns.substring(with: m.range(at: 1)) : nil
+        }
+    }
+
     func replacingOccurrences(of pattern: String, with transform: (String) -> String) -> String {
         guard let re = try? NSRegularExpression(pattern: pattern) else { return self }
         let ns = self as NSString

@@ -28,12 +28,11 @@ public final class ElevenLabs {
         public var previewURL: String?
     }
 
-    public func dialogue(_ inputs: [(text: String, voiceID: String)], previousText: String? = nil,
-                         nextText: String? = nil, seed: Int? = nil) async throws -> Take {
+    /// eleven_v3 refuses previous_text/future_text ("not supported by the 'eleven_v3' model"), so each take
+    /// stands alone; takes are cut at speaker turns, which hides the seams.
+    public func dialogue(_ inputs: [(text: String, voiceID: String)], seed: Int? = nil) async throws -> Take {
         guard configured else { throw ServiceError("ElevenLabs", 401, "no key") }
         var body: JSON = ["inputs": inputs.map { ["text": $0.text, "voice_id": $0.voiceID] }, "model_id": model]
-        if let p = previousText?.suffix(100), !p.isEmpty { body["previous_text"] = String(p) }
-        if let n = nextText?.prefix(100), !n.isEmpty { body["future_text"] = String(n) }
         if let seed { body["seed"] = seed }
         let url = HTTP.url("\(Self.base)/v1/text-to-dialogue/with-timestamps", ["output_format": "mp3_44100_128"])
         let d = try await HTTP.object("POST", url, headers: headers, body: body, service: "ElevenLabs", timeout: 180)

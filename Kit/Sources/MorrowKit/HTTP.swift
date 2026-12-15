@@ -14,7 +14,13 @@ public struct ServiceError: Error, LocalizedError, Equatable {
     }
     public var errorDescription: String? {
         switch status {
-        case 401, 403: return "\(service) didn't accept the key. Check it in You › Keys."
+        case 401: return "\(service) didn't accept the key. Check it in You › Keys."
+        case 403:
+            if message.contains("tool_execution") {
+                return "\(service) key can't run tools. In Composio › Settings › API keys, give it tool_execution (write) access, or make a new key."
+            }
+            let d = detail
+            return d.isEmpty ? "\(service) didn't accept the key. Check it in You › Keys." : "\(service) refused: \(d)"
         case 429: return "\(service) is rate-limiting us. Try again in a minute."
         case 0: return "\(service): \(message)"
         case 404: return "\(service) couldn't find that (404)."
@@ -29,7 +35,9 @@ public struct ServiceError: Error, LocalizedError, Equatable {
         let t = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.hasPrefix("<") { return "" }
         if let data = t.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let e = j["error"] as? [String: Any], let m = e["message"] as? String { return String(m.prefix(140)) }
+            for k in ["error", "detail"] {
+                if let e = j[k] as? [String: Any], let m = e["message"] as? String { return String(m.prefix(140)) }
+            }
             if let m = (j["error"] as? String) ?? (j["message"] as? String) ?? (j["detail"] as? String) { return String(m.prefix(140)) }
         }
         let line = t.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""

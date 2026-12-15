@@ -11,9 +11,24 @@ public enum FreeNews {
     public static func headlines(_ query: String, topic: String, hours: Double = 30, count: Int = 5) async throws -> [Story] {
         let days = max(1, Int((hours / 24).rounded(.up)))
         let url = HTTP.url("https://news.google.com/rss/search",
-                           ["q": "\(query) when:\(days)d", "hl": "en-US", "gl": "US", "ceid": "US:en"])
+                           ["q": "\(searchTerms(query)) when:\(days)d", "hl": "en-US", "gl": "US", "ceid": "US:en"])
         let data = try await HTTP.send(try HTTP.request("GET", url, timeout: 20), service: "Google News")
         return Array(NewsRSS.parse(data, topic: topic).prefix(count))
+    }
+
+    /// Google News wants keywords, not a sentence: "Tech, AI and Hack Club: the most important news today"
+    /// finds nothing, but `Tech OR AI OR "Hack Club"` works. Drops the Exa-style tail after a colon and
+    /// filler-only parts ("fun stuff").
+    public static func searchTerms(_ query: String) -> String {
+        var q = query
+        if let c = q.firstIndex(of: ":"), c > q.startIndex { q = String(q[..<c]) }
+        let filler: Set<String> = ["fun", "stuff", "things", "the", "latest", "news", "and", "other"]
+        let parts = q.replacingOccurrences(of: #"\s+(and|&|or)\s+"#, with: ",", options: [.regularExpression, .caseInsensitive])
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { p in !p.isEmpty && !p.lowercased().split(separator: " ").allSatisfy { filler.contains(String($0)) } }
+        guard parts.count > 1 else { return parts.first ?? q.trimmingCharacters(in: .whitespaces) }
+        return parts.map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " OR ")
     }
 
     /// Plain-text background from the top Wikipedia articles for a topic.

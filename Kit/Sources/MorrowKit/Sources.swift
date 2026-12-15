@@ -133,6 +133,25 @@ public final class Slack {
         return n
     }
 
+    /// Slack markup as people would read it: <url|label> → label, <@U1> → their name, <#C1|general> → #general,
+    /// bare links and :emoji: dropped.
+    func readable(_ text: String, me: String) async -> String {
+        var t = text
+        for uid in Set(t.matches(#"<@([A-Z0-9]+)(?:\|[^>]*)?>"#)) {
+            let n = uid == me ? "you" : await name(uid)
+            t = t.replacingOccurrences(of: #"<@\#(uid)(?:\|[^>]*)?>"#, with: "@\(n)", options: .regularExpression)
+        }
+        t = t.replacingOccurrences(of: #"<#[A-Z0-9]+\|([^>]*)>"#, with: "#$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"<!(here|channel|everyone)[^>]*>"#, with: "@$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"<[^>|]+\|([^>]+)>"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #":[a-z0-9_+\-]+:"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+        return t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     /// DMs to you, mentions of you, and the channels you watch, over the last `hours`.
     public func brief(channels: [String], hours: Double = 24) async throws -> [Item] {
         let me = try await api("auth.test")
@@ -148,7 +167,7 @@ public final class Slack {
             let hist = try await api("conversations.history", ["channel": id, "oldest": String(format: "%.6f", since),
                                                                "limit": "15"])
             for m in hist.arr("messages") where m["subtype"] == nil && m.str("user") != uid {
-                items.append(Item(source: "slack", kind: "dm", title: Redact.text(String((m.str("text") ?? "").prefix(300))),
+                items.append(Item(source: "slack", kind: "dm", title: Redact.text(String(await readable(m.str("text") ?? "", me: uid).prefix(300))),
                                   who: await name(m.str("user") ?? ""), when: slackDate(m.str("ts"))))
             }
         }
@@ -158,7 +177,7 @@ public final class Slack {
                 var who = m.str("username") ?? ""
                 if who.isEmpty { who = await name(m.str("user") ?? "") }
                 items.append(Item(source: "slack", kind: "mention",
-                                  title: Redact.text(String((m.str("text") ?? "").prefix(300))),
+                                  title: Redact.text(String(await readable(m.str("text") ?? "", me: uid).prefix(300))),
                                   detail: "#\(m.obj("channel")?.str("name") ?? "")",
                                   who: who, when: slackDate(ts)))
             }
@@ -181,7 +200,7 @@ public final class Slack {
                                                                      "oldest": String(format: "%.6f", since)])) ?? [:]
                 for m in hist.arr("messages") where m["subtype"] == nil && m.str("user") != uid {
                     items.append(Item(source: "slack", kind: "channel",
-                                      title: Redact.text(String((m.str("text") ?? "").prefix(240))), detail: "#\(n)",
+                                      title: Redact.text(String(await readable(m.str("text") ?? "", me: uid).prefix(240))), detail: "#\(n)",
                                       who: await name(m.str("user") ?? ""), when: slackDate(m.str("ts"))))
                 }
             }

@@ -160,5 +160,27 @@ final class InterestsTests: XCTestCase {
         XCTAssertEqual(ServiceError("Feed", 500, "<html><body>oops</body></html>").errorDescription, "Feed said 500.")
         XCTAssertEqual(ServiceError("Hack Club AI", 400, #"{"error":{"message":"bad model"}}"#).errorDescription, "Hack Club AI said 400: bad model")
         XCTAssertEqual(ServiceError("Exa", 500, "line one\nline two").errorDescription, "Exa said 500: line one")
+        XCTAssertEqual(ServiceError("ElevenLabs", 400, #"{"detail":{"message":"voice not found"}}"#).errorDescription, "ElevenLabs said 400: voice not found")
+        XCTAssertEqual(ServiceError("Composio", 403, #"{"error":{"message":"requires \"tool_execution\" write access"}}"#).errorDescription,
+                       "Composio key can't run tools. In Composio › Settings › API keys, give it tool_execution (write) access, or make a new key.")
+        XCTAssertEqual(ServiceError("Slack", 403, "").errorDescription, "Slack didn't accept the key. Check it in You › Keys.")
+    }
+
+    func testNewsTopicsBecomeSearchTerms() {
+        XCTAssertEqual(FreeNews.searchTerms("Tech, AI and Hack Club: the most important news today"), #"Tech OR AI OR "Hack Club""#)
+        XCTAssertEqual(FreeNews.searchTerms("Dubai and the UAE"), #"Dubai OR "the UAE""#)
+        XCTAssertEqual(FreeNews.searchTerms("Science and fun stuff"), "Science")
+        XCTAssertEqual(FreeNews.searchTerms("World headlines"), "World headlines")
+        XCTAssertEqual(FreeNews.searchTerms("e-ink displays"), "e-ink displays")
+    }
+
+    func testRawLinesFindsTheDialogue() {
+        func n(_ j: JSON) -> [String] { Script.normalize(Script.rawLines(j), cast: [.juno, .ravi]).map { "\($0.speaker)|\($0.text)" } }
+        XCTAssertEqual(n(["lines": [["speaker": "Juno", "text": "Hi"]]]), ["juno|Hi"])
+        XCTAssertEqual(n(["dialogue": [["who": "RAVI", "line": "Yo"]]]), ["ravi|Yo"])
+        XCTAssertEqual(n(["chapter": ["title": "x", "turns": [["host": "juno", "content": "A"]]]]), ["juno|A"])
+        XCTAssertEqual(n(["script": "Juno: one\nRavi: two"]), ["juno|one", "ravi|two"])
+        XCTAssertEqual(n(["title": "Today: news", "lines": ["Ravi: hey"]]), ["ravi|hey"])
+        XCTAssertEqual(n(["title": "Today: news"]), [])
     }
 }

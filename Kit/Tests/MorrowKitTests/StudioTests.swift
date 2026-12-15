@@ -21,6 +21,8 @@ final class FakeNet {
     var exaFails = false
     /// Simulate a thinking model using all of max_tokens on the first try.
     var emptyFirstReply = false
+    /// How the writer model shapes its script: "lines" (as asked), "strings" ("Juno: …"), "pairs" ({"juno": "…"}).
+    var scriptShape = "lines"
     let lock = NSLock()
 
     func handle(_ r: URLRequest) throws -> (Data, Int) {
@@ -68,6 +70,10 @@ final class FakeNet {
                                          "minutes": 1, "facts": ["Physics tuition 17:00"]],
                                         ["key": "news", "title": "News", "teaser": "e-ink road signs", "minutes": 1,
                                          "facts": ["Dubai tests e-ink signs"]]]]
+            } else if scriptShape == "strings" {
+                content = ["script": ["Juno: [laughs] Morning! This is Morrow.", "**Ravi:** Tuition at five.", "Juno: Big day."]]
+            } else if scriptShape == "pairs" {
+                content = ["lines": [["juno": "Morning! This is Morrow."], ["ravi": "Tuition at five."]]]
             } else {
                 content = ["lines": [["speaker": "juno", "text": "[laughs] Morning! This is Morrow."],
                                      ["speaker": "ravi", "text": "Tuition at five."],
@@ -78,6 +84,9 @@ final class FakeNet {
                           "usage": ["prompt_tokens": 1000, "completion_tokens": 300, "cost": 0.002]])
         }
         if url.contains("text-to-dialogue/with-timestamps") {
+            if body["previous_text"] != nil || body["future_text"] != nil {
+                return (Data(#"{"detail":{"type":"validation_error","message":"previous_text and future_text are not supported by the 'eleven_v3' model."}}"#.utf8), 400)
+            }
             let inputs = body.arr("inputs")
             lock.lock(); elInputs.append(inputs); lock.unlock()
             var segs: [JSON] = []
@@ -86,6 +95,9 @@ final class FakeNet {
                              "character_start_index": 0, "character_end_index": 1, "dialogue_input_index": i])
             }
             return reply(["audio_base64": Data("mp3".utf8).base64EncodedString(), "voice_segments": segs])
+        }
+        if url.contains("slack.com/api/users.info") {
+            return reply(["ok": true, "user": ["real_name": "Rhys Panopio", "profile": ["display_name": "rhys"]]])
         }
         return (Data("{\"error\":\"unexpected \(url)\"}".utf8), 404)
     }
@@ -210,5 +222,24 @@ final class StudioTests: XCTestCase {
         let ep = try await st.makeTopic(show) { _ in }
         XCTAssertEqual(ep.stage, .ready)
         XCTAssertTrue(ep.sources.contains { $0.url.contains("wikipedia.org") || $0.url.contains("news.google.com") })
+    }
+
+    func testScriptsInOtherShapesStillRecord() async throws {
+        for shape in ["strings", "pairs"] {
+            net.scriptShape = shape
+            net.elInputs = []
+            let (st, _) = studio()
+            let ep = try await st.makeDaily { _ in }
+            XCTAssertTrue(ep.chapters.allSatisfy { $0.stage == .ready }, "\(shape): \(ep.chapters.map { $0.error ?? "" })")
+            let spoken = net.elInputs.flatMap { $0 }.compactMap { $0["text"] as? String }
+            XCTAssertTrue(spoken.contains("Morning! This is Morrow.") || spoken.contains("[laughs] Morning! This is Morrow."), "\(shape)")
+            XCTAssertFalse(spoken.contains { $0.contains("Juno:") || $0.contains("*") }, "\(shape)")
+        }
+    }
+
+    func testSlackMarkupReadsLikeText() async {
+        let slack = Slack(secrets: MemorySecrets([.slack: "x"]))
+        let t = await slack.readable(":e-mail: <https://airtable.com/x|Scratch Institute> questions · <@U9> and <@U1>, see <#C1|hcb-onboarding> &amp; <https://a.b/c>", me: "U1")
+        XCTAssertEqual(t, "Scratch Institute questions · @rhys and @you, see #hcb-onboarding &")
     }
 }
