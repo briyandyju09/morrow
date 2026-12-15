@@ -188,14 +188,22 @@ public final class Studio {
         let spentBefore = budget.spentToday()
         builder.publish()
         do {
-            var research = try await ai.news(show.topic, topic: show.topic, hours: 24 * 21, count: 8, purpose: .topics,
-                                             chars: 1200, category: nil)
-            if research.count < 3 {
-                research += try await ai.news("\(show.topic) explained", topic: show.topic, hours: 24 * 365 * 3, count: 5,
-                                              purpose: .topics, chars: 1200, category: nil)
+            // Research never sinks an episode: Exa, else Google News headlines, plus Wikipedia background when
+            // the news is thin. With nothing at all, the hosts explain from what they know and say so.
+            var research = (try? await ai.news(show.topic, topic: show.topic, hours: 24 * 21, count: 8, purpose: .topics,
+                                               chars: 1200, category: nil)) ?? []
+            if research.count < 3 || research.allSatisfy({ $0.text.count < 200 }) {
+                research += (try? await FreeNews.background(show.topic)) ?? []
             }
-            let researchText = research.enumerated().map { "[\($0.offset + 1)] \($0.element.title) (\($0.element.published.prefix(10)))\n\($0.element.text)" }
-                .joined(separator: "\n\n")
+            if research.count < 3 {
+                research += (try? await ai.news("\(show.topic) explained", topic: show.topic, hours: 24 * 365 * 3, count: 5,
+                                                purpose: .topics, chars: 1200, category: nil)) ?? []
+            }
+            research = dedupe(research)
+            let researchText = research.isEmpty
+                ? "No sources could be fetched today. Explain the topic from general knowledge, and don't claim any specific recent news."
+                : research.enumerated().map { "[\($0.offset + 1)] \($0.element.title) (\($0.element.published.prefix(10)))\n\($0.element.text)" }
+                    .joined(separator: "\n\n")
             let minutes = Double(show.minutes) * (1 + 0.25 * s.lengthBias) * budget.lengthFactor()
             let p = Writer.topicRundown(show: show, number: number, minutes: minutes, cast: cast, research: researchText,
                                         name: s.name)

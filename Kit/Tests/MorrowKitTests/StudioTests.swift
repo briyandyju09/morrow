@@ -16,6 +16,11 @@ final class FakePhone: PhoneData {
 final class FakeNet {
     var calls: [String] = []
     var elInputs: [[JSON]] = []
+    var chatBodies: [JSON] = []
+    /// Simulate Hack Club's Exa running out of balance.
+    var exaFails = false
+    /// Simulate a thinking model using all of max_tokens on the first try.
+    var emptyFirstReply = false
     let lock = NSLock()
 
     func handle(_ r: URLRequest) throws -> (Data, Int) {
@@ -28,12 +33,33 @@ final class FakeNet {
             return reply(["current": ["temperature_2m": 24.6, "apparent_temperature": 25, "weather_code": 0],
                           "daily": ["temperature_2m_max": [27], "temperature_2m_min": [19], "precipitation_probability_max": [0]]])
         }
+        if url.contains("news.google.com/rss") {
+            let rss = """
+            <?xml version="1.0"?><rss><channel><title>Google News</title>
+            <item><title>InkLeaf folds two E Ink screens into one - Notebookcheck</title>
+            <link>https://news.google.com/rss/articles/abc</link><pubDate>Thu, 10 Dec 2026 15:18:00 GMT</pubDate>
+            <description>&lt;a href="x"&gt;InkLeaf folds two E Ink screens into one&lt;/a&gt;</description>
+            <source url="https://www.notebookcheck.net">Notebookcheck</source></item>
+            </channel></rss>
+            """
+            return (Data(rss.utf8), 200)
+        }
+        if url.contains("wikipedia.org") {
+            return reply(["query": ["pages": ["1": ["index": 1, "title": "E Ink",
+                                                    "extract": "E Ink is a brand of electronic paper display technology."]]]])
+        }
         if url.contains("/exa/search") {
+            if exaFails { return (Data(#"{"error":"Insufficient Exa balance"}"#.utf8), 402) }
             return reply(["results": [["title": "UAE launches e-ink road signs", "url": "https://news.example/1",
                                        "publishedDate": "2026-12-13", "text": "Dubai is testing low-power signs."]],
                           "costDollars": ["total": 0.005]])
         }
         if url.contains("/chat/completions") {
+            lock.lock(); chatBodies.append(body); let first = chatBodies.count == 1; lock.unlock()
+            if emptyFirstReply && first {
+                return reply(["choices": [["message": ["content": ""], "finish_reason": "length"]],
+                              "usage": ["prompt_tokens": 1000, "completion_tokens": 1600, "cost": 0.001]])
+            }
             let sys = ((body["messages"] as? [JSON])?.first?["content"] as? String) ?? ""
             let content: JSON
             if sys.contains("You are the producer") {
@@ -152,5 +178,37 @@ final class StudioTests: XCTestCase {
         } catch {
             XCTAssertTrue(error is BudgetExceeded, "\(error)")
         }
+    }
+
+    func testThinkingModelsAreToldNotToThinkAndEmptyRepliesRetry() async throws {
+        net.emptyFirstReply = true
+        let (st, _) = studio()
+        let ep = try await st.makeDaily { _ in }
+        XCTAssertEqual(ep.stage, .ready)
+        let first = net.chatBodies[0], second = net.chatBodies[1]
+        XCTAssertEqual((first["reasoning"] as? JSON)?["effort"] as? String, "none")
+        XCTAssertGreaterThan(second["max_tokens"] as? Int ?? 0, first["max_tokens"] as? Int ?? 0)
+    }
+
+    func testExaOutOfBalanceFallsBackToGoogleNews() async throws {
+        net.exaFails = true
+        let (st, _) = studio()
+        let stories = try await st.ai.news("e-ink", topic: "E-ink", purpose: .daily)
+        XCTAssertEqual(stories.first?.title, "InkLeaf folds two E Ink screens into one")
+        XCTAssertEqual(stories.first?.text, "Reported by Notebookcheck.")
+        XCTAssertNotNil(st.ai.exaPausedUntil)
+        let exaCalls = net.calls.filter { $0.contains("/exa/") }.count
+        _ = try await st.ai.news("fintech", topic: "Fintech", purpose: .daily)
+        XCTAssertEqual(net.calls.filter { $0.contains("/exa/") }.count, exaCalls, "Exa stays paused after it fails")
+    }
+
+    func testTopicShowWorksWithoutExa() async throws {
+        net.exaFails = true
+        let (st, _) = studio()
+        let show = Show(name: "THE SOLDER HOUR", topic: "E-ink displays", cadence: "Weekly", minutes: 2,
+                        colorHex: "E4F04A", inkHex: "111111", letter: "S", guest: nil)
+        let ep = try await st.makeTopic(show) { _ in }
+        XCTAssertEqual(ep.stage, .ready)
+        XCTAssertTrue(ep.sources.contains { $0.url.contains("wikipedia.org") || $0.url.contains("news.google.com") })
     }
 }
